@@ -1,61 +1,62 @@
-"""Scoring an Allocation. Works for ANY algorithm (baselines, GA, MA)."""
-from scheduler.core.models import fits
+"""GA/MA fitness built on the team's simulator (simulation/environment.py).
  
-KEYS = ("makespan", "cost", "imbalance", "wait")
+fitness(allocation) -> float, LOWER is better.
+"""
+import random
+ 
+from scheduler.core.models import fits
+from scheduler.simulation.environment import simulate_fast
+ 
+INVALID_PENALTY = 1e9
+ 
+ 
+def _sorted_tasks(tasks):
+    # simulate_fast assumes tasks are pre-sorted by (arrival_time, priority);
+    # priority 1 = highest, so ascending order. sorted() returns a new list.
+    return sorted(tasks, key=lambda t: (t["arrival_time"], t["priority"]))
  
  
 def schedule_metrics(allocation, tasks, vms):
-    """Simulate each VM running its tasks one at a time, first-come-first-served
-    (by arrival_time, ties -> higher priority first).
+    """Metrics of an allocation, straight from the simulator."""
+    r = simulate_fast(_sorted_tasks(tasks), vms, allocation)
+    return {"makespan": r["makespan"], "total_cost": r["total_cost"],
+            "sla_violations": r["sla_violations"]}
  
-    makespan  : time the last task finishes
-    cost      : sum(busy_seconds * cost_per_sec)
-    imbalance : std-dev of VM busy times
-    wait      : priority-weighted average waiting time (start - arrival)
+ 
+def make_fitness(tasks, vms, weights=(0.5, 0.3, 0.2), ref_samples=20, seed=0):
+    """weights = (makespan, cost, sla_violation_rate).
+ 
+    Each term is normalised so the weights are comparable:
+      makespan and cost are divided by their average over `ref_samples` random
+      feasible allocations (so a score near 1.0 means "as good as random");
+      SLA violations are divided by the number of tasks.
+    A local Random is used for the reference so global seeding is untouched.
     """
-    vm_by_id = {v["id"]: v for v in vms}
-    queues = {v["id"]: [] for v in vms}
-    for t in tasks:
-        queues[allocation[t["id"]]].append(t)
+    w_make, w_cost, w_sla = weights
+    ordered = _sorted_tasks(tasks)
+    vm_map = {v["id"]: v for v in vms}
+    n = len(ordered)
  
-    makespan = cost = wait_sum = weight_sum = 0.0
-    busy_times = []
-    for vm_id, queue in queues.items():
-        vm = vm_by_id[vm_id]
-        queue.sort(key=lambda t: (t["arrival_time"], -t["priority"]))
-        clock = busy = 0.0
-        for t in queue:
-            start = max(clock, t["arrival_time"])
-            run = t["length"] / vm["mips"]
-            clock = start + run
-            busy += run
-            w = t["priority"] + 1            # assumes priority >= 0, higher = more important
-            wait_sum += w * (start - t["arrival_time"])
-            weight_sum += w
-        makespan = max(makespan, clock)
-        cost += busy * vm["cost_per_sec"]
-        busy_times.append(busy)
- 
-    mean = sum(busy_times) / len(busy_times)
-    imbalance = (sum((b - mean) ** 2 for b in busy_times) / len(busy_times)) ** 0.5
-    return {"makespan": makespan, "cost": cost, "imbalance": imbalance,
-            "wait": wait_sum / weight_sum if weight_sum else 0.0}
- 
- 
-def make_fitness(tasks, vms, weights=(0.4, 0.25, 0.15, 0.2)):
-    """Returns fitness(allocation) -> float (LOWER is better).
-    weights follow KEYS = (makespan, cost, imbalance, wait).
-    Each metric is divided by its value in a reference allocation
-    (every task on its fastest feasible VM) so the weights are comparable."""
-    ref_alloc = {t["id"]: max((v for v in vms if fits(t, v)),
-                              key=lambda v: v["mips"])["id"] for t in tasks}
-    ref = schedule_metrics(ref_alloc, tasks, vms)
-    ref_vals = {k: (ref[k] if ref[k] > 1e-9 else 1.0) for k in KEYS}
-    w = dict(zip(KEYS, weights))
+    rng = random.Random(seed)
+    feasible = [[v["id"] for v in vms if fits(t, v)] for t in ordered]
+    sum_m = sum_c = 0.0
+    for _ in range(ref_samples):
+        alloc = {t["id"]: rng.choice(f) for t, f in zip(ordered, feasible)}
+        r = simulate_fast(ordered, vms, alloc, vm_map)
+        sum_m += r["makespan"]
+        sum_c += r["total_cost"]
+    ref_m = sum_m / ref_samples
+    ref_c = sum_c / ref_samples
+    ref_m = ref_m if ref_m > 1e-9 else 1.0
+    ref_c = ref_c if ref_c > 1e-9 else 1.0
  
     def fitness(allocation):
-        m = schedule_metrics(allocation, tasks, vms)
-        return sum(w[k] * m[k] / ref_vals[k] for k in KEYS)
+        r = simulate_fast(ordered, vms, allocation, vm_map)
+        if not r["is_valid"]:
+            return INVALID_PENALTY + r["memory_violations"]
+        return (w_make * r["makespan"] / ref_m
+                + w_cost * r["total_cost"] / ref_c
+                + w_sla * r["sla_violations"] / n)
  
     return fitness
  
