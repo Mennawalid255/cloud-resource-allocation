@@ -178,7 +178,7 @@ def run(tasks: Sequence[Dict], vms: Sequence[Dict],
             if return_details else {}
 
     t0 = time.perf_counter()
-    rng = random.Random(seed)
+    rng = random.Random(seed if seed is not None else random.getrandbits(32))
     p = SchedulingProblem(tasks, vms, alpha)
     if fitness_fn is None:
         fit=p.fitness
