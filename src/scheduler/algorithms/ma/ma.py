@@ -148,6 +148,7 @@ def run(tasks: Sequence[Dict], vms: Sequence[Dict],
         elite_size: int = 2,
         crossover: str = "uniform",
         alpha: float = 0.7,
+        fitness_fn=None,
         seed_greedy: bool = False,
         seed: int = None,
         return_details: bool = False
@@ -179,7 +180,10 @@ def run(tasks: Sequence[Dict], vms: Sequence[Dict],
     t0 = time.perf_counter()
     rng = random.Random(seed)
     p = SchedulingProblem(tasks, vms, alpha)
-    fit = p.fitness
+    if fitness_fn is None:
+        fit=p.fitness
+    else:
+        fit=lambda chrom: fitness_fn(p.to_allocation(chrom))
     elite_size = min(elite_size, pop_size)
 
     # ---- initial population ----
@@ -231,13 +235,14 @@ def run(tasks: Sequence[Dict], vms: Sequence[Dict],
     allocation = p.to_allocation(best)
     if not return_details:
         return allocation
-    _, makespan, cost = p.evaluate(best)
+    internal_fitness, makespan, cost = p.evaluate(best)
     return allocation, {
         "best_fitness": best_fit, "makespan": makespan, "cost": cost,
         "history": history, "evaluations": p.evaluations,
         "local_search_calls": ls_calls,
         "runtime_sec": time.perf_counter() - t0,
         "chromosome": best,
+        "internal_fitness":internal_fitness
     }
 
 
