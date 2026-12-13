@@ -44,14 +44,14 @@ if st.button("Run"):
             "FCFS": fcfs.run,
             "Random": random_alloc.run,
             "GA": lambda t, v: ga.run(t, v, pop_size=pop, generations=gens),
-            "MA": lambda t, v: ma.run(t, v, pop_size=pop, generations=gens, fitness_fn=score),
+            "MA": lambda t, v: ma.run(t, v, pop_size=pop, generations=gens, fitness_fn=score, seed=int(seed)),
         }
         rows = {}
         for name in chosen:
             random.seed(int(seed))
             try:
                 allocation = run_checked(funcs[name], tasks, vms)
-                rows[name] = evaluate(allocation, tasks, vms)
+                rows[name] = evaluate(tasks, vms, allocation)
             except ValueError as err:
                 st.error(f"{name}: {err}")
         if rows:
