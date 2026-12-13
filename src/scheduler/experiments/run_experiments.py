@@ -110,3 +110,4 @@ if __name__ == "__main__":
     print(text)
     print("full statistical report: results/statistics.md")
     print("plots saved:", len(save_plots(rows)), "files in results/plots/")
+
