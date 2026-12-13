@@ -8,7 +8,7 @@ def run(tasks: list[Task], vms: list[VM]) -> Allocation:
     for t in tasks:
         vm = next((v for v in vms if fits(t, v)), None)
         if vm is None:
-    free_at = {v["id"]: 0.0 for v in vms}
+           free_at = {v["id"]: 0.0 for v in vms}
     ordered = sorted(tasks, key=lambda t: (t["arrival_time"], t["priority"]))
 
     allocation: Allocation = {}
