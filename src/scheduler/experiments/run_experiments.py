@@ -16,14 +16,15 @@ from scheduler.simulation.workload_generator import load_workload
 from scheduler.visualization.plots import plot_boxplot, plot_mean_bars
 
 
-def build_algorithms(tasks, vms, pop, gens):
+def build_algorithms(tasks, vms, pop, gens, current_seed=(None,)):
     score = make_fitness(tasks, vms)       # the SAME fitness for GA and MA
     return {
         "FCFS": fcfs.run,
         "Random": random_alloc.run,
         "GA": lambda t, v: ga.run(t, v, pop_size=pop, generations=gens),
+        # MA gets its seed explicitly, so every run is repeatable
         "MA": lambda t, v: ma.run(t, v, pop_size=pop, generations=gens,
-                                  fitness_fn=score, **cfg.MA_PARAMS),
+                                  fitness_fn=score, seed=current_seed[0], **cfg.MA_PARAMS),
     }
 
 
@@ -31,17 +32,19 @@ def run_all(scenarios, seeds, pop, gens, data_dir=cfg.DATA_DIR):
     rows = []
     for name in scenarios:
         tasks, vms = load_workload(os.path.join(data_dir, cfg.SCENARIOS[name]))
-        algorithms = build_algorithms(tasks, vms, pop, gens)
+        current_seed = [None]
+        algorithms = build_algorithms(tasks, vms, pop, gens, current_seed)
         for algo_name, fn in algorithms.items():
             # FCFS is deterministic, so one run is enough
             for seed in (seeds[:1] if algo_name == "FCFS" else seeds):
                 random.seed(seed)
+                current_seed[0] = seed
                 start = time.perf_counter()
                 allocation = run_checked(fn, tasks, vms)
                 runtime = time.perf_counter() - start
                 row = {"scenario": name, "algorithm": algo_name, "seed": seed,
                        "runtime_sec": round(runtime, 3)}
-                row.update(evaluate(allocation, tasks, vms))
+                row.update(evaluate(tasks, vms, allocation))
                 rows.append(row)
                 print(name, algo_name, seed, round(row["makespan"], 2), flush=True)
     return rows
