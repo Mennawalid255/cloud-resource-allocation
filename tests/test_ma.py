@@ -1,4 +1,4 @@
-from .ma import run
+from scheduler.algorithms.ma import run
 import itertools, random, sys, os, unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from algorithms.ma import run, SchedulingProblem, evaluate_allocation
