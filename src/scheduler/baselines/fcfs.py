@@ -1,6 +1,7 @@
 """First-Come, First-Served cloud task allocation baseline."""
 from scheduler.core.models import Allocation, Task, VM, fits
 from scheduler.simulation.environment import calculate_execution_time
+from scheduler.simulation.environment import calculate_execution_time
 
 
 def run(tasks: list[Task], vms: list[VM]) -> Allocation:
