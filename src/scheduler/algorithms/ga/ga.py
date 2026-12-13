@@ -1,61 +1,65 @@
+"""Genetic Algorithm for task -> VM allocation.
+ 
+Works on chromosomes (list[int]). Use algorithms.common.encoding to convert
+to/from the team's Allocation dict. The MA reuses this loop via `local_search`.
+"""
 import random
-
-from scheduler.algorithms.common.chromosome import (
-    decode, random_chromosome, repair,
-)
-from scheduler.core.fitness import evaluate, reference_values
-
-
-def tournament(population, fitnesses, k=3):
-    picked = random.sample(range(len(population)), min(k, len(population)))
-    return population[min(picked, key=lambda i: fitnesses[i])][:]
-
-
-def crossover(p1, p2):
-    if len(p1) < 2:
-        return p1[:], p2[:]
-    point = random.randint(1, len(p1) - 1)
-    return p1[:point] + p2[point:], p2[:point] + p1[point:]
-
-
-def mutate(chromosome, num_vms, rate):
-    return [
-        random.randrange(num_vms) if random.random() < rate else g
-        for g in chromosome
-    ]
-
-
-def run_with_history(tasks, vms, population_size=50, generations=100,
-                     crossover_rate=0.8, mutation_rate=0.1, elite_count=2):
-    refs = reference_values(tasks, vms)
-    population = [random_chromosome(tasks, vms) for _ in range(population_size)]
-    best, best_fit, history = None, float("inf"), []
-
+ 
+from . import selection, crossover as cx_mod, mutation as mut_mod
+from scheduler.algorithms.common.encoding import decode, feasible_vms
+from scheduler.core.fitness import make_fitness
+ 
+ 
+def random_individual(allowed):
+    return [random.choice(a) for a in allowed]
+ 
+ 
+def genetic_algorithm(allowed, fitness, pop_size=100, generations=200,
+                      crossover_rate=0.9, mutation_rate=None, elite=2,
+                      tournament_k=3, crossover="uniform",
+                      mutation="random_reset", local_search=None, seed=None):
+    """allowed       : allowed[i] = feasible VM indices for task i
+    fitness(chrom)   : float, lower is better
+    local_search(chrom, fitness) -> chrom : None = pure GA, set = Memetic
+    Returns (best_chromosome, best_fitness, best_fitness_per_generation)."""
+    if seed is not None:
+        random.seed(seed)
+    n = len(allowed)
+    mutation_rate = mutation_rate if mutation_rate is not None else 1.0 / n
+    cx = cx_mod.CROSSOVERS[crossover]
+    mut = mut_mod.MUTATIONS[mutation]
+ 
+    pop = [random_individual(allowed) for _ in range(pop_size)]
+    fits = [fitness(c) for c in pop]
+    history = []
+ 
     for _ in range(generations):
-        fits_ = [evaluate(c, tasks, vms, refs) for c in population]
+        ranked = sorted(range(pop_size), key=lambda i: fits[i])
+        new_pop = [pop[i][:] for i in ranked[:elite]]          # elitism
+ 
+        while len(new_pop) < pop_size:
+            p1 = selection.tournament(pop, fits, tournament_k)
+            p2 = selection.tournament(pop, fits, tournament_k)
+            children = cx(p1, p2) if random.random() < crossover_rate else (p1[:], p2[:])
+            for c in children:
+                c = mut(c, allowed, mutation_rate)
+                if local_search:
+                    c = local_search(c, fitness)
+                new_pop.append(c)
+ 
+        pop = new_pop[:pop_size]
+        fits = [fitness(c) for c in pop]
+        history.append(min(fits))
+ 
+    best_i = min(range(pop_size), key=lambda i: fits[i])
+    return pop[best_i], fits[best_i], history
 
-        order = sorted(range(len(population)), key=lambda i: fits_[i])
-        if fits_[order[0]] < best_fit:
-            best, best_fit = population[order[0]][:], fits_[order[0]]
-        history.append(best_fit)
-
-        next_pop = [population[i][:] for i in order[:elite_count]]
-        while len(next_pop) < population_size:
-            p1 = tournament(population, fits_)
-            p2 = tournament(population, fits_)
-            if random.random() < crossover_rate:
-                c1, c2 = crossover(p1, p2)
-            else:
-                c1, c2 = p1, p2
-            for child in (c1, c2):
-                child = mutate(child, len(vms), mutation_rate)
-                next_pop.append(repair(child, tasks, vms))
-        population = next_pop[:population_size]
-
-    return decode(best, tasks, vms), history
-
-
-def run(tasks, vms):
-    """The team contract: run(tasks, vms) -> allocation."""
-    allocation, _ = run_with_history(tasks, vms)
-    return allocation
+def run(tasks, vms, **params):
+    """Team contract: run(tasks, vms) -> Allocation {task_id: vm_id}.
+    Does not mutate its inputs. Seed with random.seed(...) for reproducibility.
+    Optional GA parameters (pop_size, generations, ...) can be passed as keywords."""
+    allowed = feasible_vms(tasks, vms)
+    score = make_fitness(tasks, vms)
+    best, _, _ = genetic_algorithm(
+        allowed, lambda chrom: score(decode(chrom, tasks, vms)), **params)
+    return decode(best, tasks, vms)
