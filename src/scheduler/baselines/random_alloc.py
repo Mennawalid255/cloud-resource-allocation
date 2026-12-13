@@ -10,7 +10,7 @@ def run(tasks: list[Task], vms: list[VM]) -> Allocation:
     for t in tasks:
         vm = next((v for v in vms if fits(t, v)), None)
         if vm is None:
-        candidates = [v for v in vms if fits(t, v)]
+            candidates = [v for v in vms if fits(t, v)]
         if not candidates:
             raise ValueError("task " + str(t["id"]) + " fits no VM")
         allocation[t["id"]] = vm["id"]
