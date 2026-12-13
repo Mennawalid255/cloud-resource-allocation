@@ -5,8 +5,8 @@ import statistics
 from scipy import stats
 
 ALPHA = 0.05
-HIGHER_IS_BETTER = {"utilization", "throughput"}      # every other metric: lower is better
-DEFAULT_METRICS = ("makespan", "total_cost", "avg_response_time", "utilization",
+HIGHER_IS_BETTER = {"avg_utilization", "throughput"}
+DEFAULT_METRICS = ("makespan", "total_cost", "avg_response_time", "avg_utilization",
                    "sla_violations")
 
 
