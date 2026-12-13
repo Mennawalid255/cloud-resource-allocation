@@ -3,7 +3,7 @@ from scheduler.algorithms.ga import ga
 from scheduler.algorithms.ma import ma
 from scheduler.baselines import fcfs, random_alloc
 from scheduler.core.interface import run_checked
-from src.scheduler.algorithms.ga.ga import genetic_algorithm
+from scheduler.algorithms.ga.ga import genetic_algorithm
 
 TASKS = [
     {"id": "T1", "length": 1000, "memory": 2, "arrival_time": 0, "priority": 1},
