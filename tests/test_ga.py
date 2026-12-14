@@ -1,7 +1,8 @@
 """GA tests on a tiny hand-made example (4 tasks, 2 VMs) small enough to brute-force."""
 import itertools
 import random
- 
+
+from scheduler.algorithms.ga import ga
 from scheduler.core.models import validate_allocation
 from scheduler.algorithms.common.encoding import feasible_vms, decode
 from scheduler.algorithms.ga.ga import genetic_algorithm, random_individual
@@ -65,4 +66,42 @@ def test_ga_beats_random_on_average():
     avg_random = sum(fit(random_individual(allowed)) for _ in range(200)) / 200
     _, f, _ = genetic_algorithm(allowed, fit, pop_size=30, generations=30, seed=5)
     assert f <= avg_random
+
+
+
+def test_ga_with_local_search():
+    allowed, _, fitness = setup()
+
+    best, best_fitness, history = genetic_algorithm(
+        allowed,
+        fitness,
+        pop_size=30,
+        generations=50,
+        seed=42,
+        local_search=lambda chrom, fitness_fn: __import__(
+            "scheduler.algorithms.ma.local_search",
+            fromlist=["local_search"]
+        ).local_search(
+            chrom,
+            TASKS,
+            VMS,
+            fitness_fn,
+            max_iter=10,
+            feasible=allowed
+        )[0],
+        local_search_rate=0.5
+    )
+
+    allocation = decode(best, TASKS, VMS)
+
+    validate_allocation(allocation, TASKS, VMS)
+
+    assert best is not None
+    assert len(best) == len(TASKS)
+    assert len(history) == 50
+
+    print("GA + Local Search fitness:", best_fitness)
+    print("GA + Local Search allocation:", allocation)
+
+
  
