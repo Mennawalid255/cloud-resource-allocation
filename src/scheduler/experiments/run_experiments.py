@@ -4,6 +4,7 @@ import os
 import random
 import time
 
+
 import scheduler.core.config as cfg
 from scheduler.algorithms.ga import ga
 from scheduler.algorithms.ma import ma
@@ -13,7 +14,11 @@ from scheduler.core.interface import run_checked
 from scheduler.evaluation.metrics import evaluate
 from scheduler.experiments.configs.statistics import compare_paired, statistics_report, summarize
 from scheduler.simulation.workload_generator import load_workload
-from scheduler.visualization.plots import plot_boxplot, plot_mean_bars
+from scheduler.visualization.plots import (
+    plot_boxplot,
+    plot_mean_bars,
+    plot_convergence
+)
 
 
 def build_algorithms(tasks, vms, pop, gens, current_seed=(None,)):
@@ -95,6 +100,50 @@ def summary_markdown(rows, metric="makespan"):
     return "\n".join(lines)
 
 
+def save_convergence_plots(tasks, vms, pop, gens, seed=42,
+                           out_dir=cfg.RESULTS_DIR):
+
+    plots_dir = os.path.join(out_dir, "plots")
+    os.makedirs(plots_dir, exist_ok=True)
+
+    
+    _, ga_details = ga.run(
+        tasks, vms,
+        pop_size=pop,
+        generations=gens,
+        seed=seed,
+        return_details=True
+    )
+
+    # Run MA
+    _, ma_details = ma.run(
+        tasks, vms,
+        pop_size=pop,
+        generations=gens,
+        fitness_fn=make_fitness(tasks, vms),
+        seed=seed,
+        return_details=True,
+        **cfg.MA_PARAMS
+    )
+
+    # Separate plots
+    ga_path = plot_convergence(
+        {"GA": ga_details["history"]},
+        os.path.join(plots_dir, "GA_convergence.png")
+    )
+
+    ma_path = plot_convergence(
+        {"MA": ma_details["history"]},
+        os.path.join(plots_dir, "MA_convergence.png")
+    )
+
+    print("GA convergence:", ga_path)
+    print("MA convergence:", ma_path)
+
+    return ga_path, ma_path
+
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=len(cfg.SEEDS))
@@ -104,6 +153,17 @@ if __name__ == "__main__":
     args = ap.parse_args()
     rows = run_all(args.scenarios, cfg.SEEDS[:args.runs], args.pop, args.gens)
     print("saved", save_results(rows))
+    tasks, vms = load_workload(
+    os.path.join(cfg.DATA_DIR, cfg.SCENARIOS[args.scenarios[0]])
+)
+
+    save_convergence_plots(
+        tasks,
+        vms,
+        args.pop,
+        args.gens,
+        seed=cfg.SEEDS[0]
+    )
     text = summary_markdown(rows)
     os.makedirs(cfg.RESULTS_DIR, exist_ok=True)
     with open(os.path.join(cfg.RESULTS_DIR, "summary.md"), "w", encoding="utf-8") as f:
@@ -113,4 +173,5 @@ if __name__ == "__main__":
     print(text)
     print("full statistical report: results/statistics.md")
     print("plots saved:", len(save_plots(rows)), "files in results/plots/")
+
 
